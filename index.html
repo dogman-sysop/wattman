@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Watt Workshop</title>
+<meta name="claude:search" content="An indoor cycling training app with structured interval workouts scaled to your FTP. Pick or build a workout, ride it with live targets, and control a Bluetooth smart trainer. Similar in genre to TrainerRoad and TrainerDay.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f5f9;--card:#fff;--soft:#eaeef5;--ink:#111827;--dim:#5b6678;--line:#e2e7ef;--act:#4338ca;--on:#fff;--shadow:0 1px 2px #0f172a0d,0 8px 24px #0f172a0d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0c1117;--card:#161d27;--soft:#202a37;--ink:#f1f5f9;--dim:#94a3b8;--line:#293546;--act:#8b9cff;--on:#0c1117;--shadow:none}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0c1117;--card:#161d27;--soft:#202a37;--ink:#f1f5f9;--dim:#94a3b8;--line:#293546;--act:#8b9cff;--on:#0c1117;--shadow:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:20px 16px 40px}
+h1,h2,.big{font-family:'Barlow Condensed','Arial Narrow',sans-serif;margin:0;line-height:1.1}
+h1{font-size:2.1rem}h2{font-size:1.45rem}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--soft);border:1px solid transparent;border-radius:12px;padding:9px 14px;max-width:100%}
+button{cursor:pointer;font-weight:600;border-radius:999px;transition:filter .15s}
+button:hover{filter:brightness(.95)}
+button.go{background:var(--act);color:var(--on)}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input[type=number]{width:84px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--act);vertical-align:middle}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.between{justify-content:space-between}
+nav{margin:18px 0;background:var(--soft);padding:4px;border-radius:999px;flex-wrap:nowrap!important;overflow-x:auto}
+nav button{flex:1 0 auto;background:none;color:var(--dim);padding:8px 12px}
+nav button[aria-current=true]{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.w{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:var(--shadow)}
+summary{cursor:pointer}
+.dim{color:var(--dim)}
+svg{display:block;width:100%;height:60px;margin:12px 0;border-radius:8px}
+#player svg{height:150px;background:var(--card)}
+#player>.dim{text-align:center;margin-top:18px}
+.big{font-size:clamp(5.5rem,26vw,11rem);font-weight:700;font-variant-numeric:tabular-nums;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
+.stats>div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;color:var(--dim);box-shadow:var(--shadow)}
+.stats b{display:block;color:var(--ink);font:700 2.4rem/1.2 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="row between">
+<h1>Watt Workshop</h1>
+<div class="row"><label>FTP <input id="ftp" type="number" min="50" max="600"> W</label><button id="ble">Connect trainer</button><button id="hrb">Connect heart rate</button></div>
+</div>
+<p id="msg" class="dim" role="status">Set your FTP, then pick a workout. You can ride without a trainer by following the targets.</p>
+<div id="fb" class="w" hidden><h2>Ride review</h2><p id="sum"></p>
+<div class="row"><label>Effort, 1 to 10 <select id="rpe"><option value="">Choose</option><option value="1">1, very easy</option><option>2</option><option>3</option><option>4</option><option value="5">5, moderate</option><option>6</option><option>7</option><option>8</option><option>9</option><option value="10">10, all out</option></select></label><label>Heart rate during work intervals <input id="ahr" type="number" min="60" max="230"></label><label>Max heart rate <input id="mhr" type="number" min="120" max="230"></label><button class="go" id="rev">Review ride</button></div>
+<p class="dim">Heart rate is optional.</p></div>
+<div id="sug" class="w" hidden><h2>New FTP estimate</h2><p id="why"></p><div class="row"><button class="go" id="yes">Use it</button><button id="no">Keep my FTP</button></div></div>
+<div id="home">
+<nav class="row"><button data-tab="lib">Workouts</button><button data-tab="build">Build your own</button><button data-tab="plan">Training plan</button><button data-tab="hist">History</button></nav>
+<section id="lib"><label>Show <select id="filter"></select></label><div id="list"></div></section>
+<section id="build">
+<p class="dim">One step per line: minutes, then % of FTP. Use two percentages for a ramp, or repeats like 4x(3@110, 3@50).</p>
+<p><input id="bname" value="My workout" aria-label="Workout name"></p>
+<textarea id="btext" rows="6" aria-label="Workout steps" style="width:100%">10@50-75
+3x(10@90, 4@55)
+8@50</textarea>
+<div id="prev"></div><button class="go" id="save">Save workout</button>
+</section>
+<section id="plan">
+<div class="row"><label>Goal <select id="goal"><option value="base">Build a base</option><option value="ftp" selected>Raise FTP</option><option value="vo2">Sharpen top end</option></select></label><label>Length <select id="weeks"><option value="4">4 weeks</option><option value="8" selected>8 weeks</option><option value="12">12 weeks</option></select></label><button class="go" id="make">Create plan</button></div>
+<p class="dim">Set your usual week. Hard rides are never put on a leg day or the day after. Missed sessions move to your next free ride day, and easier ones drop first if the week runs out.</p>
+<div id="avail" class="row"></div>
+<p><button id="sore">My legs are sore today</button></p>
+<div id="sched"></div>
+</section>
+<section id="hist"></section>
+</div>
+<div id="player" hidden>
+<div class="row between"><h2 id="pname"></h2><button id="end">End ride</button></div>
+<div class="dim">Target watts</div>
+<div class="big" id="target"></div>
+<div class="stats">
+<div>Step time left<b id="left"></b></div><div>Power<b id="pw">–</b></div><div>Cadence (rpm)<b id="cad">–</b><span id="aim"></span><br><span id="cue" role="status"></span></div><div>Heart rate<b id="hr">–</b></div><div>Total remaining<b id="rem"></b></div>
+</div>
+<div id="graph"></div>
+<p id="next" class="dim"></p>
+<div class="row"><button class="go" id="play"></button><button id="skip">Skip step</button><button id="down">Easier 5%</button><button id="up">Harder 5%</button><span id="int" class="dim"></span></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('ww-'+k))??d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem('ww-'+k,JSON.stringify(v))}catch{}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=s=>{s=Math.ceil(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const builtin=[
+['Easy spin','Recovery','5@45-55,20@55,5@50-40'],
+['Endurance 60','Endurance','10@45-65,40@68,10@60-45'],
+['Tempo blocks','Tempo','10@45-75,3x(12@83,4@55),8@50'],
+['Sweet spot 3×12','Sweet spot','10@45-75,3x(12@90,5@55),9@50'],
+['Over-unders','Threshold','12@45-80,3x(2@95,1@105,2@95,1@105,2@95,1@105,5@50),8@45'],
+['Threshold 2×20','Threshold','12@45-80,2x(20@98,6@50),8@45'],
+['VO2 max 5×3','VO2 max','12@45-80,5x(3@115,3@50),8@45'],
+['30/30s','VO2 max','12@45-80,2x(10x(0.5@125,0.5@50),5@50),8@45'],
+['Coffee legs','Recovery','10@45-55,20@50,10@55-45'],
+['Spin-ups','Recovery','10@50,8x(0.5@70,2.5@50),5@45'],
+['Endurance 45','Endurance','8@45-65,32@68,5@55-45'],
+['Endurance 90','Endurance','10@45-65,70@67,10@60-45'],
+['Endurance 2 hours','Endurance','15@45-65,95@65,10@60-45'],
+['Rolling endurance','Endurance','10@45-65,5x(8@63,4@75),10@55-45'],
+['Tempo 3×15','Tempo','10@45-75,3x(15@80,5@55),5@50'],
+['Tempo 40','Tempo','10@45-75,40@80,10@55-45'],
+['Cadence climbs','Tempo','10@45-75,6x(5@78,3@88),8@50'],
+['Sweet spot 4×10','Sweet spot','10@45-75,4x(10@91,4@55),8@50'],
+['Sweet spot 2×25','Sweet spot','12@45-80,2x(25@89,6@55),8@50'],
+['Sweet spot ladder','Sweet spot','12@45-80,6@88,3@55,10@90,4@55,14@92,4@55,10@90,8@50'],
+['Sweet spot bursts','Sweet spot','12@45-80,3x(5x(2.5@88,0.5@120),5@55),8@50'],
+['Threshold 5×8','Threshold','12@45-80,5x(8@100,4@55),8@45'],
+['Threshold 3×15','Threshold','12@45-80,3x(15@96,5@55),8@45'],
+['Pyramid','Threshold','12@45-80,4@90,4@95,4@100,6@105,4@100,4@95,4@90,10@50'],
+['VO2 max 6×2','VO2 max','12@45-80,6x(2@120,2@50),10@45'],
+['VO2 max 4×4','VO2 max','12@45-80,4x(4@110,4@50),8@45'],
+['40/20s','VO2 max','12@45-80,3x(8x(0.67@120,0.33@50),5@50),8@45'],
+['Anaerobic 1-minute','Anaerobic','15@45-80,8x(1@135,3@45),10@45'],
+['Tabata-style','Anaerobic','15@45-80,2x(8x(0.33@150,0.17@40),6@45),8@45'],
+['Standing sprints','Sprint','15@45-75,8x(0.25@200,4.75@55),8@45'],
+['Race openers','Sprint','15@45-75,3x(1@105,3@55),4x(0.25@160,2.75@50),8@45'],
+['Ramp test','Test','5@50,'+Array.from({length:17},(_,i)=>'1@'+(58+i*6)).join(',')+',5@45']];
+function parse(text){
+  let t=text.replace(/\n/g,',').replace(/\s/g,'');
+  t=t.replace(/(\d+)x\(([^()]*)\)/g,(m,n,b)=>Array(Math.min(+n,50)).fill(b).join(','));
+  t=t.replace(/(\d+)x\(([^()]*)\)/g,(m,n,b)=>Array(Math.min(+n,50)).fill(b).join(','));
+  return t.split(',').filter(Boolean).map(p=>{
+    const m=p.match(/^(\d*\.?\d+)@(\d+)(?:-(\d+))?$/);
+    if(!m||!+m[1]||+m[1]>600||+m[2]>300||+m[3]>300)throw p;
+    return{d:m[1]*60,a:+m[2],b:+(m[3]??m[2])};
+  });
+}
+const total=s=>s.reduce((n,x)=>n+x.d,0);
+function load4(s){let sum=0;s.forEach(x=>{for(let i=0;i<x.d;i++)sum+=((x.a+(x.b-x.a)*i/x.d)/100)**4});const f=(sum/total(s))**.25;return{f,tss:Math.round(total(s)/36*f*f)}}
+const colour=p=>p<56?'#8a9bac':p<76?'#3b82e0':p<91?'#2ea66f':p<106?'#e2b11c':p<121?'#e8722c':'#d63d4a';
+function chart(s,at){
+  const T=total(s),top=Math.max(130,...s.map(x=>Math.max(x.a,x.b)));let x=0,o='';
+  s.forEach(g=>{const w=g.d/T*1000,y=v=>100-v/top*100;o+=`<polygon fill="${colour((g.a+g.b)/2)}" points="${x},100 ${x},${y(g.a)} ${x+w},${y(g.b)} ${x+w},100"/>`;x+=w});
+  if(at!=null)o+=`<rect x="0" width="${at/T*1000}" height="100" fill="var(--bg)" opacity=".6"/><rect x="${at/T*1000}" width="3" height="100" fill="var(--ink)"/>`;
+  return `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Workout power profile">${o}</svg>`;
+}
+let custom=load('custom',[]),ftp=load('ftp',200),ride=null;
+const all=()=>[...custom.map((c,i)=>[c[0],'Custom',c[1],i]),...builtin];
+function list(){
+  const f=$('filter').value;
+  $('list').innerHTML=all().map((w,i)=>{if(f&&f!==w[1])return'';const s=parse(w[2]),l=load4(s);
+  return `<div class="w"><div class="row between"><h2>${esc(w[0])}</h2><div class="row">${w[3]!=null?`<button data-del="${w[3]}">Delete</button>`:''}<button class="go" data-ride="${i}">Ride</button></div></div>${chart(s)}<span class="dim">${w[1]}, ${Math.round(total(s)/60)} min, intensity ${l.f.toFixed(2)}, about ${l.tss} TSS</span></div>`}).join('');
+}
+function filters(){$('filter').innerHTML='<option value="">All workouts</option>'+[...new Set(all().map(w=>w[1]))].map(t=>`<option>${t}</option>`).join('')}
+function history(){const h=load('hist',[]);$('hist').innerHTML=h.length?h.map(r=>`<div class="w"><h2>${esc(r.n)}</h2><span class="dim">${esc(r.date)}, ${fmt(r.t)} ridden${r.p?', average '+r.p+' W':''}${r.hr?', '+r.hr+' bpm':''}${r.rpe?', effort '+r.rpe+'/10':''}</span></div>`).join(''):'<p>No rides yet. Pick a workout and ride it, and it will show up here.</p>'}
+const goals={base:[['Tempo 3×15','Tempo 40','Sweet spot 3×12','Sweet spot 4×10'],['Cadence climbs','Tempo 3×15','Sweet spot ladder']],
+ftp:[['Sweet spot 3×12','Sweet spot 4×10','Sweet spot 2×25','Threshold 2×20','Threshold 3×15'],['Sweet spot ladder','Over-unders','Pyramid','Threshold 5×8']],
+vo2:[['VO2 max 6×2','30/30s','VO2 max 5×3','40/20s','VO2 max 4×4'],['Over-unders','Anaerobic 1-minute','Tabata-style','Race openers']]};
+function makePlan(goal,n){
+  const build=n-Math.floor(n/4);let b=0;
+  return Array.from({length:n},(_,w)=>{
+    if(w%4===3)return[w===n-1?'Ramp test':'Spin-ups','Endurance 45','Coffee legs','Easy spin','Coffee legs'];
+    const pick=l=>l[Math.round(b/(build-1)*(l.length-1))];
+    const a=pick(goals[goal][0]),c=pick(goals[goal][1]),long=b<build/2?'Endurance 60':'Endurance 90';b++;
+    return[a,c,long,'Endurance 45','Easy spin'];
+  });
+}
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],TYPES=['Rest','Ride','Gym: legs','Gym: upper','Upper + ride','Legs + easy ride'];
+let avail=load('avail',[2,1,3,1,0,1,0]);
+const today=()=>{const d=new Date();d.setHours(12,0,0,0);return d};
+const dow=d=>(d.getDay()+6)%7;
+const monday=()=>{const d=today();d.setDate(d.getDate()-dow(d));return d};
+const isHard=n=>!/^(Endurance|Spin|Coffee|Easy)/.test(n);
+function assign(w,i,p,from){
+  const doneToday=Object.values(p.done).includes(today().toDateString());
+  const slots=DAYS.map((_,d)=>d).filter(d=>d>=from&&[1,4,5].includes(avail[d])&&!(doneToday&&d===from));
+  const todo=w.map((name,j)=>({name,k:i+'-'+j})).filter(x=>!p.done[x.k]);
+  const done=w.length-todo.length,room=Math.max(0,Math.min(slots.length,avail.filter(a=>[1,4,5].includes(a)).length-done));
+  const out={},sore=load('sore','')===today().toDateString();
+  const ok=d=>(avail[d]===1||avail[d]===4)&&![2,5].includes(avail[(d+6)%7])&&!(sore&&d===dow(today())&&from===d);
+  let left=room;
+  for(const x of todo){
+    if(!left)break;
+    let free=slots.filter(d=>!out[d]);
+    if(isHard(x.name)){free=free.filter(ok);const apart=free.filter(d=>!(out[d-1]&&isHard(out[d-1].name))&&!(out[d+1]&&isHard(out[d+1].name)));if(apart.length)free=apart}
+    if(free.length){const d=isHard(x.name)?free[0]:free[free.length-1];out[d]=x;left--}
+  }
+  return out;
+}
+function schedule(){
+  $('avail').innerHTML=DAYS.map((d,i)=>`<label>${d} <select data-day="${i}">${TYPES.map((t,v)=>`<option value="${v}" ${avail[i]===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('');
+  const p=load('plan',null);
+  if(!p?.start){$('sched').innerHTML='<p>No plan yet. Set your week above and create one.</p>';return}
+  const cur=Math.round((monday()-new Date(p.start))/6048e5);
+  $('sched').innerHTML=(cur<0?'<p>Your plan starts next Monday.</p>':cur>=p.w.length?'<p>This plan is finished. Create a new one to keep going.</p>':'')+p.w.map((w,i)=>{
+    const count=w.filter((_,j)=>p.done[i+'-'+j]).length,plan=i<cur?{}:assign(w,i,p,i===cur?dow(today()):0);
+    const rows=DAYS.map((day,d)=>{const x=plan[d],gym={2:'Gym: legs',3:'Gym: upper',4:'Gym: upper',5:'Gym: legs'}[avail[d]]||'';
+      if(!x)return gym?`<div class="dim">${day}: ${gym}</div>`:'';
+      const q=all().findIndex(a=>a[1]!=='Custom'&&a[0]===(p.swap?.[x.k]||x.name));
+      return `<div class="row between" style="margin-top:8px"><span><b>${day}</b>: <select data-swap="${x.k}" aria-label="Workout for ${day}" style="max-width:100%">${choices(x.name,p.swap?.[x.k]||x.name)}</select>${gym?' <span class="dim">plus '+gym.toLowerCase()+'</span>':''}</span><span class="row"><label><input type="checkbox" data-done="${x.k}"> Done</label><button data-ride="${q}" data-key="${x.k}">Ride</button></span></div>`}).join('');
+    const ridden=w.map((n,j)=>p.done[i+'-'+j]?`<label class="row"><input type="checkbox" checked data-done="${i}-${j}"> ${p.swap?.[i+'-'+j]||n}</label>`:'').join('');
+    return `<details class="w" ${i===Math.max(0,cur)?'open':''}><summary><b>Week ${i+1}</b>${i%4===3?', recovery':''} <span class="dim">${count} ridden</span></summary>${ridden}${i<cur?'':rows}</details>`}).join('');
+}
+function mark(k,v){const p=load('plan',null);if(p){if(v)p.done[k]=today().toDateString();else delete p.done[k];store('plan',p);schedule()}}
+$('make').onclick=()=>{const d=monday();if(dow(today())>2)d.setDate(d.getDate()+7);store('plan',{w:makePlan($('goal').value,+$('weeks').value),done:{},level:1,start:d.toISOString()});schedule()};
+function choices(planned,chosen){
+  const type=builtin.find(b=>b[0]===planned)[1];
+  return builtin.filter(b=>b[1]===type||b[1]==='Endurance'||b[1]==='Recovery').map(b=>`<option value="${b[0]}" ${b[0]===chosen?'selected':''}>${b[0]}${b[0]===planned?' (recommended)':''}, ${Math.round(total(parse(b[2]))/60)} min</option>`).join('');
+}
+$('sched').onchange=e=>{const d=e.target.dataset;if(d.done)mark(d.done,e.target.checked);if(d.swap){const p=load('plan',null);(p.swap??={})[d.swap]=e.target.value;store('plan',p);schedule()}};
+$('avail').onchange=e=>{avail[+e.target.dataset.day]=+e.target.value;store('avail',avail);schedule()};
+$('sore').onclick=()=>{store('sore',today().toDateString());schedule();$('msg').textContent='No hard ride today. It moves to a later day if one is free.'};
+let next=0;
+function offer(v,why){next=Math.round(Math.min(600,Math.max(50,v)));if(next===ftp)return;$('why').textContent=why+' It suggests '+next+' W instead of '+ftp+' W.';$('sug').hidden=false}
+$('no').onclick=()=>$('sug').hidden=true;
+$('yes').onclick=()=>{ftp=next;$('ftp').value=ftp;store('ftp',ftp);const p=load('plan',null);if(p){p.level=1;store('plan',p)}$('sug').hidden=true;$('msg').textContent='FTP is now '+ftp+' W.'};
+const EXPECT={Recovery:[2,68],Endurance:[4,76],Tempo:[5,83],'Sweet spot':[6,87],Threshold:[7,90],'VO2 max':[8,92],Anaerobic:[8,90],Sprint:[7,87],Test:[9,95]};
+let last=null;
+function review(r){
+  const type=builtin.find(b=>b[0]===r.n)?.[1]||(f=>f<.6?'Recovery':f<.75?'Endurance':f<.83?'Tempo':f<.9?'Sweet spot':'Threshold')(load4(r.s).f);
+  last={key:r.key,type,part:Math.min(1,r.t/total(r.s)),power:r.pt&&r.tj?r.j/r.tj:null,eased:r.k<r.k0-.01};
+  $('sum').textContent=`${r.n}: ${Math.round(last.part*100)}% completed${last.power?', power at '+Math.round(last.power*100)+'% of target':''}.`;
+  $('ahr').value=r.ht?Math.round(r.hj/r.ht):'';$('mhr').value=load('mhr','');$('rpe').value='';$('fb').hidden=false;
+}
+$('rev').onclick=()=>{
+  const rpe=+$('rpe').value;if(!rpe){$('msg').textContent='Choose an effort rating first.';return}
+  const hr=+$('ahr').value,max=+$('mhr').value,[er,eh]=EXPECT[last.type],diff=rpe-er;
+  if(max)store('mhr',max);
+  const pct=hr&&max?hr/max*100:null,hot=pct!=null&&pct>eh+4;
+  const short=last.part<.8,weak=last.power!=null&&last.power<.92;
+  const why=[];
+  if(diff>=2)why.push('it felt much harder than expected');
+  if(hot)why.push('your heart rate was high for this kind of ride');
+  if(short)why.push('you stopped early');
+  if(weak)why.push('power fell short of the target');
+  if(last.eased)why.push('you turned the intensity down');
+  const tough=diff>=2||short||weak||last.eased||(hot&&diff>=0);
+  const easy=!tough&&!hot&&diff<=-2&&last.part>=.95;
+  const h=load('hist',[]);if(h[0]){h[0].rpe=rpe;h[0].hr=hr||0;store('hist',h)}
+  const p=load('plan',null);let msg;
+  if(!last.key||!p)msg=tough?'A hard one: '+why.join(', ')+'.':'Ride reviewed.';
+  else{
+    const before=p.level||1;
+    p.level=Math.min(1.1,Math.max(.85,before+(tough?-.04:easy?.02:0)));
+    msg=tough?'Because '+why.join(', ')+', plan intensity is now ':easy?'That was comfortable, so plan intensity is now ':'On track. Plan intensity stays at ';
+    msg+=Math.round(p.level*100)+'%.';
+    if(tough&&(diff>=3||last.part<.6||p.tough)){
+      for(let w=0,found=false;w<p.w.length&&!found;w++)for(let j=0;j<p.w[w].length;j++){const k=w+'-'+j;
+        if(k!==last.key&&!p.done[k]&&isHard(p.w[w][j])&&isHard(p.swap?.[k]||p.w[w][j])){(p.swap??={})[k]='Endurance 45';msg+=' Your next hard ride (week '+(w+1)+') is now Endurance 45. You can change it back in the plan.';found=true;break}}
+    }
+    p.tough=tough;store('plan',p);schedule();
+  }
+  $('fb').hidden=true;$('msg').textContent=msg;history();
+  const lv=p?.level||1;
+  if(last.key&&load('hist',[]).length>=3&&$('sug').hidden&&(lv>=1.059||lv<=.921))offer(ftp*lv,'Your recent effort ratings suggest your FTP is set too '+(lv>1?'low':'high')+'.');
+};
+function tab(n){if(n==='plan')schedule();['lib','build','plan','hist'].forEach(i=>$(i).hidden=i!==n);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===n));if(n==='hist')history()}
+function preview(){try{const s=parse($('btext').value);if(!s.length)throw'';$('prev').innerHTML=chart(s)+`<p class="dim">${Math.round(total(s)/60)} min, about ${load4(s).tss} TSS</p>`;return true}catch(e){$('prev').innerHTML=`<p>Can’t read “${esc(e)}”. Write steps like 5@90 or 3x(2@110, 2@50).</p>`;return false}}
+/* Bluetooth */
+let cp=null,queue=Promise.resolve(),sent=null;
+const send=b=>{if(cp)queue=queue.then(()=>cp.writeValueWithResponse(new Uint8Array(b))).catch(()=>{sent=null;$('msg').textContent='The trainer didn’t accept a command. Reconnect it if resistance stops changing.'})};
+async function connect(service,setup){
+  if(!navigator.bluetooth){$('msg').textContent='Bluetooth isn’t available here. Download this file and open it in Chrome or Edge on a computer or Android.';return}
+  try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[service]}]});
+    d.addEventListener('gattserverdisconnected',()=>{if(service==='fitness_machine'){cp=null;$('pw').textContent=$('cad').textContent='–'}else $('hr').textContent='–';$('msg').textContent=d.name+' disconnected.'});
+    await setup(await(await d.gatt.connect()).getPrimaryService(service));$('msg').textContent='Connected to '+d.name+'.';
+  }catch(e){$('msg').textContent='Couldn’t connect: '+e.message}
+}
+async function listen(s,uuid,fn){const c=await s.getCharacteristic(uuid);c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()}
+let watts=null;
+$('ble').onclick=()=>connect('fitness_machine',async s=>{
+  await listen(s,0x2ad2,v=>{const f=v.getUint16(0,true);let o=2;if(!(f&1))o+=2;if(f&2)o+=2;if(f&4){$('cad').textContent=Math.round(v.getUint16(o,true)/2);o+=2}if(f&8)o+=2;if(f&16)o+=3;if(f&32)o+=2;if(f&64){watts=v.getInt16(o,true);$('pw').textContent=watts}});
+  const c=await s.getCharacteristic(0x2ad9);await c.startNotifications();cp=c;sent=null;send([0]);
+});
+$('hrb').onclick=()=>connect('heart_rate',s=>listen(s,'heart_rate_measurement',v=>$('hr').textContent=v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1)));
+/* Player */
+function draw(){
+  const r=ride;let t=r.t,i=0;while(i<r.s.length-1&&t>=r.s[i].d){t-=r.s[i].d;i++}
+  const g=r.s[i],target=Math.round((g.a+(g.b-g.a)*Math.min(1,t/g.d))/100*ftp*r.k),n=r.s[i+1];
+  if(i!==r.i){if(r.i!=null)beep();r.i=i}
+  $('target').textContent=target;
+  const mid=s=>(s.a+s.b)/2,m=mid(g),peak=Math.max(...r.s.map(mid));
+  r.work=m>=Math.min(76,peak*.9)&&t>=Math.min(60,g.d/2);
+  const range=r.n==='Cadence climbs'&&m>=85?[65,75]:r.n==='Spin-ups'&&m>=65?[105,120]:m>=150?[100,130]:m>=106?[95,110]:m>=91?[85,100]:[85,95];
+  const c=+$('cad').textContent;$('aim').textContent='Aim for '+range[0]+' to '+range[1];
+  $('cue').textContent=c>0?(c<range[0]?'▲ Pedal faster':c>range[1]?'▼ Pedal slower':'✓ In range'):'';$('left').textContent=fmt(Math.max(0,g.d-t));$('rem').textContent=fmt(Math.max(0,total(r.s)-r.t));
+  $('graph').innerHTML=chart(r.s,r.t);$('next').textContent=n?`Next: ${fmt(n.d)} at ${Math.round(n.a/100*ftp*r.k)} W`:'Last step';
+  $('int').textContent='Intensity '+Math.round(r.k*100)+'%';$('play').textContent=r.on?'Pause':r.t?'Resume':'Start';
+  if(r.on&&target!==sent){sent=target;send([5,target&255,target>>8])}
+}
+let audio;
+function beep(){try{const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch{}}
+setInterval(()=>{if(!ride?.on)return;const now=Date.now(),dt=(now-ride.last)/1000;ride.last=now;ride.t+=dt;if(cp&&watts!=null){ride.j+=watts*dt;ride.pt+=dt;ride.tj+=(sent||0)*dt;while(ride.buf.length<ride.pt-ride.from){ride.buf.push(watts);for(const n of [60,1200])if(ride.buf.length>=n)ride.best[n]=Math.max(ride.best[n]||0,ride.buf.slice(-n).reduce((a,b)=>a+b,0)/n)}}const bpm=+$('hr').textContent;if(bpm>0&&ride.work){ride.hj+=bpm*dt;ride.ht+=dt}if(ride.t>=total(ride.s))finish();else draw()},250);
+function toggle(){ride.on=!ride.on;ride.buf=[];ride.from=ride.pt;ride.last=Date.now();sent=null;send(ride.on?[7]:[8,2]);try{audio??=new AudioContext()}catch{}if(ride.on)navigator.wakeLock?.request('screen').catch(()=>{});draw()}
+function finish(){
+  const r=ride;ride=null;send([8,1]);
+  const test=r.n==='Ramp test';
+  if(r.key&&(r.t>=total(r.s)*.8||test&&r.t>480))mark(r.key,true);
+  if(r.t>60){const h=load('hist',[]);h.unshift({n:r.n,date:new Date().toLocaleDateString(),t:Math.min(r.t,total(r.s)),p:r.pt?Math.round(r.j/r.pt):0});store('hist',h.slice(0,100))}
+  $('player').hidden=true;$('home').hidden=false;$('msg').textContent=r.t>60?'Ride saved to History.':'Ride ended. Rides under a minute aren’t saved.';history();if(test){$('fb').hidden=true;if(r.t>480&&r.best[60]&&r.k>.99&&r.k<1.01)offer(r.best[60]*.75,'This is 75% of your best minute in the ramp test.');else $('msg').textContent='No estimate: the test needs trainer power, normal intensity and more than 8 minutes of riding.'}
+  else{if(r.t>60)review(r);if(load('hist',[]).length>=3&&r.best[1200]*.95>ftp*1.02)offer(r.best[1200]*.95,'This is 95% of your best 20 minutes on your last ride.')}
+}
+document.body.addEventListener('click',e=>{const d=e.target.dataset;
+  if(d.tab)tab(d.tab);
+  if(d.del){custom.splice(+d.del,1);store('custom',custom);filters();list()}
+  if(d.ride){const w=all()[d.ride];ride={key:d.key,n:w[0],s:parse(w[2]),t:0,k:d.key&&load('plan',null)?.level||1,on:false,j:0,pt:0,tj:0,hj:0,ht:0,buf:[],from:0,best:{}};if(w[0]==='Ramp test')ride.k=1;ride.k0=ride.k;$('fb').hidden=$('sug').hidden=true;$('home').hidden=true;$('player').hidden=false;$('pname').textContent=w[0];draw();scrollTo(0,0)}
+});
+$('play').onclick=toggle;$('end').onclick=finish;
+$('skip').onclick=()=>{let e=0;for(const g of ride.s){e+=g.d;if(e>ride.t+.01)break}if(e>=total(ride.s)){ride.t=e;finish()}else{ride.t=e;draw()}};
+$('up').onclick=()=>{ride.k=Math.min(1.3,ride.k+.05);draw()};$('down').onclick=()=>{ride.k=Math.max(.7,ride.k-.05);draw()};
+$('ftp').value=ftp;$('ftp').onchange=e=>{ftp=Math.min(600,Math.max(50,+e.target.value||200));e.target.value=ftp;store('ftp',ftp);if(ride)draw()};
+$('filter').onchange=list;$('btext').oninput=preview;
+$('save').onclick=()=>{if(!preview())return;custom.unshift([$('bname').value.trim()||'My workout',$('btext').value]);store('custom',custom);filters();list();tab('lib')};
+filters();list();preview();tab('lib');
+</script>
+</body>
+</html>
